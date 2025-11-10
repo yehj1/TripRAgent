@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Travel Agent · 智能行程助手</title>
+  <style>
+    :root {
+      font-family: 'HarmonyOS Sans', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #0f172a;
+      background-color: #f4f6fb;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, rgba(99, 102, 241, 0.09), transparent 45%), #f4f6fb;
+      padding: 24px;
+    }
+    .page {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    header {
+      background: #fff;
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.08);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.6rem;
+    }
+    header p {
+      margin: 0;
+      color: #475467;
+      font-size: 0.95rem;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 20px;
+    }
+    .panel {
+      background: #fff;
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.06);
+    }
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .field label {
+      font-size: 0.9rem;
+      color: #475467;
+      margin-bottom: 6px;
+    }
+    .field input,
+    .field select {
+      width: 100%;
+      border: 1px solid #dde1ee;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+      transition: border-color 0.2s;
+    }
+    .field input:focus,
+    .field select:focus {
+      outline: none;
+      border-color: #6366f1;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+    }
+    .actions button {
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      background-image: linear-gradient(135deg, #6366f1, #8b5cf6);
+      color: #fff;
+      font-size: 1rem;
+      padding: 12px;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .actions button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .actions button:not(:disabled):active {
+      transform: translateY(1px);
+    }
+    .server-hint {
+      font-size: 0.85rem;
+      color: #6b7280;
+      text-align: center;
+    }
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .status-chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #eef2ff;
+      color: #4338ca;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .plan-view {
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .plan-meta {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .meta-pill {
+      background: #f8fafc;
+      border: 1px dashed #c7d2fe;
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.85rem;
+      color: #4c1d95;
+    }
+    .day-card {
+      border: 1px solid #eef2ff;
+      border-radius: 16px;
+      padding: 16px;
+    }
+    .day-card h3 {
+      margin: 0 0 12px;
+      font-size: 1.1rem;
+    }
+    .lodging-card {
+      border: 1px dashed #c7d2fe;
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 12px;
+      background: #f8fafc;
+    }
+    .lodging-card h4 {
+      margin: 0 0 8px;
+      font-size: 0.95rem;
+      color: #4338ca;
+    }
+    .poi-chip {
+      display: flex;
+      flex-direction: column;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      padding: 8px 10px;
+      margin-bottom: 6px;
+      font-size: 0.85rem;
+    }
+    .poi-chip strong {
+      color: #1f2937;
+    }
+    .poi-chip span {
+      color: #475467;
+    }
+    .weather-card {
+      background: linear-gradient(120deg, rgba(129, 140, 248, 0.15), rgba(59, 130, 246, 0.08));
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 10px;
+      color: #1e1b4b;
+    }
+    .weather-card span {
+      font-size: 0.9rem;
+      color: #312e81;
+    }
+    .slot {
+      display: grid;
+      grid-template-columns: 80px 1fr;
+      gap: 12px;
+      padding: 12px 0;
+      border-top: 1px solid #f1f5f9;
+    }
+    .slot:first-of-type {
+      border-top: none;
+    }
+    .slot-time {
+      font-weight: 600;
+      color: #4c1d95;
+    }
+    .slot-body strong {
+      color: #0f172a;
+      font-size: 1rem;
+    }
+    .slot-body p {
+      margin: 4px 0;
+      color: #475467;
+      font-size: 0.9rem;
+    }
+    .route-block {
+      grid-column: 1 / -1;
+      background: #f8fafc;
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-top: 6px;
+      border: 1px solid #e2e8f0;
+    }
+    .route-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: #475467;
+    }
+    .route-block ol {
+      margin: 6px 0 0 18px;
+      padding: 0;
+      color: #475467;
+      font-size: 0.85rem;
+    }
+    .dining-block {
+      grid-column: 1 / -1;
+      background: #fff7ed;
+      border-radius: 12px;
+      padding: 10px 12px;
+      border: 1px solid #fed7aa;
+      margin-top: 6px;
+    }
+    .dining-block ul {
+      margin: 6px 0 0 18px;
+      padding: 0;
+      color: #a16207;
+      font-size: 0.85rem;
+    }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px;
+    }
+    .detail-grid h4 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+    }
+    .tool-item,
+    .context-item {
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      padding: 12px;
+      margin-bottom: 10px;
+      background: #f8fafc;
+      font-size: 0.9rem;
+    }
+    .tool-item code,
+    .context-item code {
+      background: rgba(15, 23, 42, 0.05);
+      padding: 2px 4px;
+      border-radius: 4px;
+      font-size: 0.82rem;
+    }
+    .hidden {
+      display: none;
+    }
+    .toast {
+      position: fixed;
+      bottom: 30px;
+      right: 30px;
+      background: #111827;
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 12px;
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.2);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      transform: translateY(10px);
+    }
+    .toast.show {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    @media (max-width: 960px) {
+      body {
+        padding: 16px;
+      }
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <div>
+        <h1>Travel Agent · 行程工作台</h1>
+        <p>填写出行偏好，几秒生成可执行的多日攻略，还能查看工具调用与检索依据。</p>
+      </div>
+      <div class="status-chip" id="status-chip">待生成</div>
+    </header>
+
+    <section class="layout">
+      <section class="panel">
+        <form id="plan-form">
+          <div class="field">
+            <label>目的城市</label>
+            <input name="city" value="上海" required />
+          </div>
+          <div class="field">
+            <label>天数</label>
+            <input name="days" type="number" min="1" max="14" value="3" required />
+          </div>
+          <div class="field">
+            <label>出行月份</label>
+            <input name="month" value="04" placeholder="两位字符串" required />
+          </div>
+          <div class="field">
+            <label>预算 (CNY)</label>
+            <input name="budget" type="number" value="4000" />
+          </div>
+          <div class="field">
+            <label>节奏</label>
+            <select name="pace">
+              <option value="relaxed" selected>relaxed · 舒缓</option>
+              <option value="compact">compact · 紧凑</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>兴趣标签（空格或逗号分隔）</label>
+            <input name="interests" value="美食 博物馆 夜景" />
+          </div>
+          <div class="field">
+            <label>后端地址</label>
+            <input name="baseUrl" value="http://127.0.0.1:8000" />
+          </div>
+          <div class="actions">
+            <button type="submit">生成行程</button>
+            <p class="server-hint">请确认本地已运行 <code>uvicorn travel_agent.app:app --reload</code></p>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="result-header">
+          <h2 style="margin:0">行程结果</h2>
+          <small id="status-text" style="color:#64748b">等待输入</small>
+        </div>
+        <div class="plan-view hidden" id="plan-view">
+          <div class="plan-meta" id="plan-meta"></div>
+          <div id="days-container"></div>
+        </div>
+        <div id="empty-state" style="text-align:center;color:#94a3b8;margin-top:40px;">
+          <p>暂未生成行程，填写左侧偏好后点击“生成行程”。</p>
+        </div>
+      </section>
+    </section>
+
+    <section class="panel detail-grid">
+      <div>
+        <h4>预算与提示</h4>
+        <div id="budget-box" class="tool-item">暂无预算信息</div>
+        <ul id="tips-list" style="padding-left:20px; color:#475467;"></ul>
+      </div>
+      <div>
+        <h4>工具调用记录</h4>
+        <div id="tools-box"></div>
+      </div>
+      <div>
+        <h4>检索参考片段</h4>
+        <div id="contexts-box"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const form = document.getElementById('plan-form');
+    const statusChip = document.getElementById('status-chip');
+    const statusText = document.getElementById('status-text');
+    const planView = document.getElementById('plan-view');
+    const planMeta = document.getElementById('plan-meta');
+    const daysContainer = document.getElementById('days-container');
+    const emptyState = document.getElementById('empty-state');
+    const budgetBox = document.getElementById('budget-box');
+    const tipsList = document.getElementById('tips-list');
+    const toolsBox = document.getElementById('tools-box');
+    const contextsBox = document.getElementById('contexts-box');
+    const toast = document.getElementById('toast');
+
+    function showToast(message, success = true) {
+      toast.textContent = message;
+      toast.style.background = success ? '#111827' : '#b91c1c';
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2500);
+    }
+
+    function setStatus(text, chipText, tone = 'idle') {
+      statusText.textContent = text;
+      statusChip.textContent = chipText;
+      const palette = {
+        idle: ['#eef2ff', '#4338ca'],
+        loading: ['#fef3c7', '#b45309'],
+        error: ['#fee2e2', '#b91c1c'],
+        success: ['#dcfce7', '#15803d']
+      };
+      const [bg, color] = palette[tone] || palette.idle;
+      statusChip.style.background = bg;
+      statusChip.style.color = color;
+    }
+
+    function formatRainChance(value) {
+      if (value === undefined || value === null) return '—';
+      const num = Number(value);
+      if (Number.isNaN(num)) return value;
+      if (num > 1) return `${Math.round(num)}%`;
+      return `${Math.round(num * 100)}%`;
+    }
+
+    function renderPoiList(items = [], accent = '#475467') {
+      if (!Array.isArray(items) || !items.length) {
+        return '';
+      }
+      return items
+        .map(item => `
+          <div class="poi-chip" style="border-color:${accent}33;">
+            <strong>${item.name || '未命名'}</strong>
+            <span>${item.address || ''}</span>
+            ${item.tel ? `<span>电话: ${item.tel}</span>` : ''}
+          </div>
+        `)
+        .join('');
+    }
+
+    function renderDays(days = []) {
+      if (!days.length) {
+        return '<p style="color:#94a3b8">未返回行程内容</p>';
+      }
+      return days.map((day, index) => {
+        const weather = day.weather ? `
+          <div class="weather-card">
+            <strong>${day.weather.text_day || '天气'} / ${day.weather.text_night || ''}</strong>
+            <span>温度 ${day.weather.temp_min ?? '—'}°C - ${day.weather.temp_max ?? '—'}°C · 降雨概率 ${formatRainChance(day.weather.rain_prob)}</span>
+            <span>风向 ${day.weather.wind || '—'}</span>
+            <span>${day.weather.advice || ''}</span>
+          </div>
+        ` : '';
+        const lodging = Array.isArray(day.lodging_options) && day.lodging_options.length
+          ? `
+            <div class="lodging-card">
+              <h4>住宿推荐</h4>
+              ${renderPoiList(day.lodging_options, '#4338ca')}
+            </div>
+          `
+          : '';
+        const slots = (day.slots || []).map(slot => {
+          const route = slot.route_plan;
+          const steps = route && Array.isArray(route.steps)
+            ? route.steps.map(step => `<li>${step}</li>`).join('')
+            : '';
+          const routeBlock = route
+            ? `
+              <div class="route-block">
+                <div class="route-meta">
+                  <span>${route.note || '路线规划'}</span>
+                  <span>${route.duration_min ? `约 ${route.duration_min} 分钟` : ''}</span>
+                  <span>${route.distance_km ? `距离 ${route.distance_km} 公里` : ''}</span>
+                </div>
+                ${steps ? `<ol>${steps}</ol>` : ''}
+              </div>
+            `
+            : '';
+          const dining = Array.isArray(slot.dining_options) && slot.dining_options.length
+            ? `
+              <div class="dining-block">
+                <div style="font-weight:600;color:#a16207">附近餐饮推荐</div>
+                <ul>${slot.dining_options.map(item => `<li>${item.name || '餐厅'} · ${item.address || ''}</li>`).join('')}</ul>
+              </div>
+            `
+            : '';
+          return `
+          <div class="slot">
+            <div class="slot-time">${slot.time_range || '全天'}</div>
+            <div class="slot-body">
+              <strong>${slot.activity || '待定'}</strong>
+              <p>@ ${slot.poi || '未知地点'}</p>
+              <p>理由：${slot.reason || '未提供'}</p>
+              <p>风险：${slot.risk || '未知'} · 备选：${slot.alt || '暂无'}</p>
+            </div>
+            ${routeBlock}
+            ${dining}
+          </div>
+        `;
+        }).join('');
+        return `
+          <article class="day-card">
+            <h3>Day ${index + 1} · ${day.date || ''} · ${day.city || ''}</h3>
+            ${weather}
+            ${lodging}
+            ${slots || '<p style="color:#94a3b8">无具体安排</p>'}
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderBudget(budget = {}) {
+      if (!Object.keys(budget).length) {
+        budgetBox.textContent = '暂无预算数据，可能使用了 mock。';
+        return;
+      }
+      budgetBox.innerHTML = `
+        <p>货币：<strong>${budget.currency || 'CNY'}</strong></p>
+        <p>总预算：<strong>${budget.approx_total ?? '-'} </strong></p>
+        <p>备注：${budget.notes || '无'}</p>
+      `;
+    }
+
+    function renderTips(tips = []) {
+      tipsList.innerHTML = tips.length
+        ? tips.map(item => `<li>${item}</li>`).join('')
+        : '<li style="color:#94a3b8">暂无额外提示</li>';
+    }
+
+    function renderTools(tools = []) {
+      if (!tools.length) {
+        toolsBox.innerHTML = '<div class="tool-item">尚未调用外部工具。</div>';
+        return;
+      }
+      toolsBox.innerHTML = tools.map((item, idx) => `
+        <div class="tool-item">
+          <strong>#${idx + 1} · ${item.tool}${item.source ? ` (${item.source})` : ''}</strong>
+          <p>参数：<code>${JSON.stringify(item.args || {}, null, 0)}</code></p>
+          ${item.error
+            ? `<p style="color:#b91c1c">错误：${item.error}</p>`
+            : `<p>结果：<code>${JSON.stringify(item.result || {}, null, 0)}</code></p>`}
+        </div>
+      `).join('');
+    }
+
+    function renderContexts(contexts = []) {
+      if (!contexts.length) {
+        contextsBox.innerHTML = '<div class="context-item">尚未读取 RAG 片段。</div>';
+        return;
+      }
+      contextsBox.innerHTML = contexts.map(item => `
+        <div class="context-item">
+          <strong>[${item.rank}] ${item.source || '语料'}</strong>
+          <p>${item.text || ''}</p>
+        </div>
+      `).join('');
+    }
+
+    async function handleSubmit(event) {
+      event.preventDefault();
+      const submitBtn = form.querySelector('button');
+      submitBtn.disabled = true;
+      setStatus('正在请求 LLM 生成行程…', '请求中', 'loading');
+      emptyState.classList.add('hidden');
+      planView.classList.add('hidden');
+
+      const formData = new FormData(form);
+      const payload = {
+        city: formData.get('city') || '上海',
+        days: Number(formData.get('days')) || 3,
+        month: formData.get('month') || '04',
+        budget: Number(formData.get('budget')) || 4000,
+        pace: formData.get('pace') || 'relaxed',
+        interests: (formData.get('interests') || '').split(/[\s,]+/).filter(Boolean),
+      };
+      const baseUrl = (formData.get('baseUrl') || 'http://127.0.0.1:8000').replace(/\/$/, '');
+
+      try {
+        const resp = await fetch(`${baseUrl}/plan`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!resp.ok) {
+          const text = await resp.text();
+          throw new Error(`HTTP ${resp.status}: ${text}`);
+        }
+        const data = await resp.json();
+        const plan = (data.plan && (data.plan.plan || data.plan.plan_json)) ? (data.plan.plan || data.plan.plan_json) : (data.plan || {});
+        planMeta.innerHTML = `
+          <span class="meta-pill">${payload.city}</span>
+          <span class="meta-pill">${payload.days} 天行程</span>
+          <span class="meta-pill">预算 ${payload.budget} CNY</span>
+          <span class="meta-pill">节奏 ${payload.pace}</span>
+        `;
+        daysContainer.innerHTML = renderDays(plan.days || []);
+        renderBudget(plan.budget_summary || {});
+        renderTips(plan.tips || []);
+        renderTools(data.tool_calls || data.tools || []);
+        renderContexts(data.contexts || []);
+
+        planView.classList.remove('hidden');
+        setStatus('行程生成完成，可在下方查看详情。', '已生成', 'success');
+        showToast('行程生成完成 ✅');
+      } catch (err) {
+        emptyState.classList.remove('hidden');
+        emptyState.innerHTML = `<p style="color:#b91c1c">请求失败：${err.message}</p>`;
+        setStatus('请求失败，请检查后台服务或网络。', '失败', 'error');
+        showToast(err.message, false);
+      } finally {
+        submitBtn.disabled = false;
+      }
+    }
+
+    form.addEventListener('submit', handleSubmit);
+  </script>
+</body>
+</html>
