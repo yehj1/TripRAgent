@@ -1,8 +1,10 @@
 """基于高德地点搜索的酒店/餐饮工具，带 mock 降级。"""
 from __future__ import annotations
 
+import json
 import logging
 import random
+import re
 import time
 from typing import Any, Dict, List
 
@@ -14,6 +16,7 @@ from travel_agent.tools.registry import Tool, ToolError, tool_registry
 logger = logging.getLogger(__name__)
 
 _POI_ENDPOINT = "https://restapi.amap.com/v3/place/text"
+_PRICE_PATTERN = re.compile(r"(\d+(?:\.\d+)?)")
 
 
 def _request_json(url: str, params: Dict[str, Any], timeout: int, retries: int = 1) -> Dict[str, Any]:
@@ -37,6 +40,50 @@ def _request_json(url: str, params: Dict[str, Any], timeout: int, retries: int =
     raise ToolError("未知网络错误")
 
 
+def _normalize_price(value: Any) -> float | str | None:
+    """将高德返回的人均消费字段转换为 float，若无法解析则返回原字符串。"""
+
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        cleaned = cleaned.replace(",", "")
+        # 处理前缀货币符号，若余下文本无数字则直接返回。
+        stripped = cleaned.lstrip("¥￥")
+        match = _PRICE_PATTERN.search(stripped)
+        if match:
+            try:
+                return float(match.group(1))
+            except ValueError:  # pragma: no cover - 理论上不会命中
+                return cleaned
+        return cleaned
+    return None
+
+
+def _extract_avg_price(poi: Dict[str, Any]) -> float | str | None:
+    """尝试从 biz_ext 或顶层 price 字段解析人均消费。"""
+
+    raw_biz_ext = poi.get("biz_ext")
+    biz_ext = raw_biz_ext
+    if isinstance(raw_biz_ext, str):
+        try:
+            biz_ext = json.loads(raw_biz_ext)
+        except json.JSONDecodeError:
+            biz_ext = None
+    if not isinstance(biz_ext, dict):
+        biz_ext = None
+    cost = None
+    if biz_ext:
+        cost = biz_ext.get("cost") or biz_ext.get("avg_price")
+    if cost is None:
+        cost = poi.get("avg_price") or poi.get("price")
+    return _normalize_price(cost)
+
+
 def _format_poi(poi: Dict[str, Any]) -> Dict[str, Any]:
     location = poi.get("location", "")
     lng, lat = None, None
@@ -55,6 +102,7 @@ def _format_poi(poi: Dict[str, Any]) -> Dict[str, Any]:
         "lng": lng,
         "lat": lat,
         "source": "amap",
+        "avg_price": _extract_avg_price(poi),
     }
 
 
@@ -83,14 +131,50 @@ def _search_poi(city: str, keyword: str | None, types: str, limit: int) -> List[
 def _mock_poi(city: str, category: str, limit: int) -> List[Dict[str, Any]]:
     samples = {
         "hotel": [
-            {"name": f"{city}璞丽精选酒店", "address": f"{city}中心商圈", "tel": "021-000000", "source": "mock"},
-            {"name": f"{city}外滩河景酒店", "address": f"{city}黄浦江滨江大道", "tel": "021-000001", "source": "mock"},
-            {"name": f"{city}精品民宿", "address": f"{city}历史风貌区", "tel": "021-000002", "source": "mock"},
+            {
+                "name": f"{city}璞丽精选酒店",
+                "address": f"{city}中心商圈",
+                "tel": "021-000000",
+                "source": "mock",
+                "avg_price": 980,
+            },
+            {
+                "name": f"{city}外滩河景酒店",
+                "address": f"{city}黄浦江滨江大道",
+                "tel": "021-000001",
+                "source": "mock",
+                "avg_price": 780,
+            },
+            {
+                "name": f"{city}精品民宿",
+                "address": f"{city}历史风貌区",
+                "tel": "021-000002",
+                "source": "mock",
+                "avg_price": 520,
+            },
         ],
         "food": [
-            {"name": f"{city}老字号本帮菜", "address": f"{city}城隍庙附近", "tel": "021-100000", "source": "mock"},
-            {"name": f"{city}创意餐酒吧", "address": f"{city}艺术园区", "tel": "021-100001", "source": "mock"},
-            {"name": f"{city}咖啡烘焙店", "address": f"{city}安福路", "tel": "021-100002", "source": "mock"},
+            {
+                "name": f"{city}老字号本帮菜",
+                "address": f"{city}城隍庙附近",
+                "tel": "021-100000",
+                "source": "mock",
+                "avg_price": 120,
+            },
+            {
+                "name": f"{city}创意餐酒吧",
+                "address": f"{city}艺术园区",
+                "tel": "021-100001",
+                "source": "mock",
+                "avg_price": 180,
+            },
+            {
+                "name": f"{city}咖啡烘焙店",
+                "address": f"{city}安福路",
+                "tel": "021-100002",
+                "source": "mock",
+                "avg_price": 68,
+            },
         ],
     }
     pool = samples[category]

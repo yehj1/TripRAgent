@@ -402,6 +402,7 @@
     const toolsBox = document.getElementById('tools-box');
     const contextsBox = document.getElementById('contexts-box');
     const toast = document.getElementById('toast');
+    const currencyFormatter = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 });
 
     function showToast(message, success = true) {
       toast.textContent = message;
@@ -432,18 +433,36 @@
       return `${Math.round(num * 100)}%`;
     }
 
+    function formatAvgPrice(value) {
+      if (value === undefined || value === null || value === '') return '';
+      const numeric = Number(value);
+      if (!Number.isNaN(numeric)) {
+        return `¥${currencyFormatter.format(numeric)}`;
+      }
+      const text = String(value).trim();
+      if (!text) return '';
+      if (/^[¥￥]/.test(text)) {
+        return text.replace('￥', '¥');
+      }
+      return `¥${text}`;
+    }
+
     function renderPoiList(items = [], accent = '#475467') {
       if (!Array.isArray(items) || !items.length) {
         return '';
       }
       return items
-        .map(item => `
+        .map(item => {
+          const price = formatAvgPrice(item.avg_price);
+          return `
           <div class="poi-chip" style="border-color:${accent}33;">
             <strong>${item.name || '未命名'}</strong>
             <span>${item.address || ''}</span>
             ${item.tel ? `<span>电话: ${item.tel}</span>` : ''}
+            ${price ? `<span>人均：${price}</span>` : ''}
           </div>
-        `)
+        `;
+        })
         .join('');
     }
 
@@ -486,12 +505,22 @@
             `
             : '';
           const dining = Array.isArray(slot.dining_options) && slot.dining_options.length
-            ? `
+            ? (() => {
+                const list = slot.dining_options.map(item => {
+                  const price = formatAvgPrice(item.avg_price);
+                  const detailParts = [];
+                  if (item.address) detailParts.push(item.address);
+                  if (price) detailParts.push(`人均 ${price}`);
+                  const detail = detailParts.length ? ` · ${detailParts.join(' · ')}` : '';
+                  return `<li>${item.name || '餐厅'}${detail}</li>`;
+                }).join('');
+                return `
               <div class="dining-block">
                 <div style="font-weight:600;color:#a16207">附近餐饮推荐</div>
-                <ul>${slot.dining_options.map(item => `<li>${item.name || '餐厅'} · ${item.address || ''}</li>`).join('')}</ul>
+                <ul>${list}</ul>
               </div>
-            `
+            `;
+              })()
             : '';
           return `
           <div class="slot">

@@ -212,6 +212,7 @@ def plan_itinerary(
     ]
     final_plan = chat(final_messages, model=model or settings.llm_model, response_format="json")
     if isinstance(final_plan, str):
+        logger.warning("Planner 原始返回（字符串）: %s", final_plan)
         try:
             final_plan = json.loads(final_plan)
         except json.JSONDecodeError:
