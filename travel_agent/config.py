@@ -1,4 +1,9 @@
-"""全局配置模块，负责加载 .env 并暴露常用路径/连接串。"""
+"""全局配置模块，负责加载 .env 并暴露常用路径/连接串。
+
+[TEACH] 本模块是所有 Agent 组件的“单一事实来源”，Planner/RAG/工具统一从此处获取
+API Key、LLM 模型名与数据库连接串，避免在业务代码散落硬编码，便于在教学中强调
+“配置解耦”。
+"""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -16,7 +21,13 @@ PROMPTS_DIR: Path = BASE_DIR / "prompts"
 
 
 class Settings(BaseSettings):
-    """加载项目级配置，所有字段均带中文注释，方便查阅。"""
+    """加载项目级配置，所有字段均带中文注释，方便查阅。
+
+    [TEACH] Settings 通过 Pydantic 校验环境变量，可示范“配置即数据模型”的思路：
+    - LLM/RAG/工具的 Key 在此集中声明，Agent 逻辑中仅调用 get_settings()
+    - `pg_dsn` 属性演示如何派生连接串并注入 SSL 策略
+    - model_config 指向项目根下的 `.env`，教学中可提醒学员分辨默认值 vs 生产配置
+    """
 
     volcengine_api_key: str | None = Field(default=None, alias="VOLCENGINE_API_KEY", description="火山引擎 API Key")
     volcengine_base_url: AnyUrl = Field(
@@ -47,7 +58,11 @@ class Settings(BaseSettings):
 
     @property
     def pg_dsn(self) -> str:
-        """构造 PostgreSQL 连接串，支持可选 SSL。"""
+        """构造 PostgreSQL 连接串，支持可选 SSL。
+
+        [TEACH] RAG 检索依赖 pgvector 表，因此这里强调 SSL 开关是为了兼容云数据库
+        与本地 docker，在讲解部署架构时可引导学生思考“配置即控制平面”。
+        """
 
         ssl_mode = "require" if self.pg_use_ssl else "disable"
         return (
@@ -58,7 +73,12 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    """避免重复读取 .env，提供单例配置。"""
+    """避免重复读取 .env，提供单例配置。
+
+    [TEACH] 通过 lru_cache 伪装成简易依赖注入容器，提醒读者：
+    - Settings 是进程级单例，可在工具、LLM 客户端、RAG 等模块复用
+    - 单测可通过 monkeypatch 环境变量后重新导入来注入配置
+    """
 
     return Settings()
 

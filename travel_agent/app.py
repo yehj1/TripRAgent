@@ -1,4 +1,10 @@
-"""FastAPI 入口，提供 /plan 接口。"""
+"""FastAPI 入口，提供 /plan 接口。
+
+[TEACH] 这里是“调度中枢”：
+1. Web/CLI 都通过同一个 HTTP API 触发 Planner → Critic 的链路；
+2. 导入 `travel_agent.tools.*` 只为注册 MCP 风格工具到 registry，可拿来教学“模块导入即插件激活”；
+3. 可在课堂演示如何将 Agent 能力包裹成 SaaS/Serverless API。
+"""
 from __future__ import annotations
 
 import logging
@@ -28,7 +34,11 @@ if WEB_DIR.exists():
 
 @app.get("/", response_class=HTMLResponse)
 async def root() -> str:
-    """返回内置调试页面或提示说明。"""
+    """返回内置调试页面或提示说明。
+
+    [TEACH] 入口在教学时可作为“零依赖前端”，演示如何用同一套 Agent 服务驱动
+    浏览器端与 API 调试，强调 SPA 只是帮忙展示 plan JSON，本体仍是 /plan。
+    """
 
     if WEB_DIR.exists():
         return (WEB_DIR / "index.html").read_text(encoding="utf-8")
@@ -36,7 +46,11 @@ async def root() -> str:
 
 
 class PlanRequest(BaseModel):
-    """/plan 请求体。"""
+    """/plan 请求体。
+
+    [TEACH] 该模型与前端参数一一对应，可提示学生遵循“单一 DTO”理念，避免 Planner
+    和 Critic 读取未经 Schema 验证的 payload，也便于在测试里复用。
+    """
 
     city: str = Field(..., description="出行城市")
     days: int = Field(..., ge=1, le=14, description="行程天数")
@@ -48,20 +62,25 @@ class PlanRequest(BaseModel):
 
 @app.post("/plan")
 async def create_plan(payload: PlanRequest) -> Dict[str, Any]:
-    """基于 RAG + LLM + 工具生成行程，并经 Critic 审核。"""
+    """基于 RAG + LLM + 工具生成行程，并经 Critic 审核。
 
-    # 1) 将入参转换为 dict，便于在 LLM/工具层透传，字段由 Pydantic 自动校验。
+    [TEACH] teach-Flow：
+    - 步骤1：RAG `retriever` 用 city/month 召回语料，为 LLM 构建“知识地基”；
+    - 步骤2：Planner LLM 可能请求工具（天气/高德路线等），通过 registry 间接解耦；
+    - 步骤3：Critic 作为二次审稿人，确保预算/天气一致性，示范多 Agent 协同模式；
+    - 步骤4：统一返回 plan+工具日志+检索片段，方便前端定位信息源。
+    """
+
+    # [TEACH] 步骤1：将 Pydantic 模型化为 dict，确保键名与 Prompt/工具入参完全一致。
     preferences = payload.model_dump()
-    # 2) 每次请求创建一个 RagRetriever：内部会加载 sentence-transformers 模型、
-    #    建立 PostgreSQL 连接并校验 pgvector/表结构，确保可以立刻执行检索。
+    # [TEACH] 步骤2：request-scope 的 RagRetriever，避免跨请求共享连接引出线程安全问题。
     retriever = RagRetriever()
     try:
-        # 3) 调用 Planner：先用 RAG 片段拼上下文，再让 Doubao LLM 生成 JSON；
-        #    若模型请求外部天气/路线，会通过 tool_registry 调用相应工具。
+        # [TEACH] 步骤3：Planner 可能触发工具调用，tool_registry 负责分发/记录。
         plan_result = plan_itinerary(preferences, retriever, tool_registry)
-        # 4) 调用 Critic：对 Planner 产物做时间/预算/天气等复核，可在 tips 中写出改动原因。
+        # [TEACH] 步骤4：Critic 检查时间轴/预算风险，形成“第二层安全网”。
         reviewed = critique_and_fix(plan_result["plan"], preferences)
-        # 5) 将最终行程、触发过的工具记录和 RAG 片段一起回传给前端，方便可视化引用。
+        # [TEACH] 步骤5：打包 plan+工具轨迹+引用，利于可观测性与教学演示。
         return {
             "plan": reviewed,
             "tools": plan_result.get("tool_calls", []),

@@ -1,4 +1,10 @@
-"""索引构建脚本：读取 markdown/txt 攻略并写入 PostgreSQL + pgvector。"""
+"""索引构建脚本：读取 markdown/txt 攻略并写入 PostgreSQL + pgvector。
+
+[TEACH] 这是 RAG 流水线的离线阶段：
+- 输入：`travel_agent/data` 下的示例攻略（可替换为企业知识库）；
+- 处理：切片 → 编码 → 归一化 → 入库；
+- 输出：pgvector 表 `travel_embeddings`，供在线检索 (`RagRetriever`) 使用。
+"""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +25,10 @@ logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
 
 
 def chunk_text(text: str, min_len: int = 300, max_len: int = 600, overlap: int = 50) -> List[str]:
-    """按字符数切片文本，保持一定重叠，便于检索时获取上下文。"""
+    """按字符数切片文本，保持一定重叠，便于检索时获取上下文。
+
+    [TEACH] `overlap`=50 可以让 LLM 看到跨段衔接，课堂上可鼓励调整窗口尺寸，观察召回效果。
+    """
 
     compact = text.replace("\r", "").strip()
     chunks: List[str] = []
@@ -39,7 +48,10 @@ def chunk_text(text: str, min_len: int = 300, max_len: int = 600, overlap: int =
 
 
 def load_documents(data_dir: Path) -> List[Tuple[str, str]]:
-    """遍历目录读取 md/txt 文件，返回 (城市名, 文本内容) 列表。"""
+    """遍历目录读取 md/txt 文件，返回 (城市名, 文本内容) 列表。
+
+    [TEACH] 文件名 = 城市名 的约定把“知识域”编码到字段 `city`，在线检索时可用于多城市过滤。
+    """
 
     files = sorted(list(data_dir.glob("*.md")) + list(data_dir.glob("*.txt")))
     if not files:
@@ -52,7 +64,10 @@ def load_documents(data_dir: Path) -> List[Tuple[str, str]]:
 
 
 def ensure_pgvector(conn: psycopg2.extensions.connection) -> None:
-    """确认数据库已安装 pgvector 扩展和目标表。"""
+    """确认数据库已安装 pgvector 扩展和目标表。
+
+    [TEACH] 在课程中可强调：生产环境应固化该检查到 migration，避免运行期才发现缺表。
+    """
 
     with conn.cursor() as cur:
         cur.execute("SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname='vector');")
@@ -64,7 +79,10 @@ def ensure_pgvector(conn: psycopg2.extensions.connection) -> None:
 
 
 def fetch_table_dimension(conn: psycopg2.extensions.connection) -> int:
-    """读取 travel_embeddings.embedding 字段的维度配置。"""
+    """读取 travel_embeddings.embedding 字段的维度配置。
+
+    [TEACH] 通过系统 catalog 校验 `VECTOR(n)`，确保线下/线上模型一致，避免“维度错位”。
+    """
 
     with conn.cursor() as cur:
         cur.execute(
@@ -85,7 +103,10 @@ def fetch_table_dimension(conn: psycopg2.extensions.connection) -> int:
 
 
 def normalize_embeddings(vectors: np.ndarray) -> np.ndarray:
-    """对嵌入向量做 L2 归一化以匹配 cosine 相似度。"""
+    """对嵌入向量做 L2 归一化以匹配 cosine 相似度。
+
+    [TEACH] 与在线检索 `_encode` 保持一致；可提示学生注意“索引阶段与查询阶段要同构”。
+    """
 
     norms = np.linalg.norm(vectors, axis=1, keepdims=True)
     norms[norms == 0] = 1.0
@@ -93,7 +114,10 @@ def normalize_embeddings(vectors: np.ndarray) -> np.ndarray:
 
 
 def batch(iterable: Sequence, size: int) -> Iterable[Sequence]:
-    """简单批处理生成器。"""
+    """简单批处理生成器。
+
+    [TEACH] 这里只是教学示例，生产环境可换成流式或多进程写入。
+    """
 
     for idx in range(0, len(iterable), size):
         yield iterable[idx : idx + size]
@@ -106,7 +130,10 @@ def to_vector_literal(values: Sequence[float]) -> str:
 
 
 def build_index(data_dir: Path) -> None:
-    """执行数据读取、编码、入库的完整流程。"""
+    """执行数据读取、编码、入库的完整流程。
+
+    [TEACH] 讲解建议：对照在线检索流程，帮助读者理解“离线管道 + 在线推理”如何解耦。
+    """
 
     settings = get_settings()
     # 步骤 1：加载本地攻略，后续按文件名作为 city 字段写入数据库。
@@ -165,7 +192,10 @@ def build_index(data_dir: Path) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    """解析 CLI 参数。"""
+    """解析 CLI 参数。
+
+    [TEACH] 通过 CLI 演示“同一套 Agent 在命令行/CI 中构建索引”，方便课程交付实验步骤。
+    """
 
     parser = argparse.ArgumentParser(description="构建旅游攻略向量索引")
     parser.add_argument("--data", type=Path, default=DATA_DIR, help="数据目录，默认使用 travel_agent/data")
@@ -173,7 +203,10 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    """CLI 入口。"""
+    """CLI 入口。
+
+    [TEACH] 入口极简，便于在 `python -m travel_agent.rag.index_builder --data ...` 中运行并记录日志。
+    """
 
     args = parse_args()
     build_index(args.data)

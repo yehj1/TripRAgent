@@ -1,4 +1,10 @@
-"""高德地理编码与路线工具，含降级策略。"""
+"""高德地理编码与路线工具，含降级策略。
+
+[TEACH] Route 工具为 Planner/自动补全提供“真实路线时间/距离”：
+- `geo.geocode`：将自然语言地点变成经纬度；
+- `route.plan`：根据模式（drive/walk/transit）返回 duration/steps；
+- 无 Key 时 fallback 到 mock，保证课堂演示不断链。
+"""
 from __future__ import annotations
 
 import logging
@@ -14,7 +20,10 @@ logger = logging.getLogger(__name__)
 
 
 def _request_json(url: str, params: Dict[str, Any], timeout: int, retries: int = 1) -> Dict[str, Any]:
-    """通用 GET 请求封装，含指数退避重试。"""
+    """通用 GET 请求封装，含指数退避重试。
+
+    [TEACH] 与 POI/天气工具保持一致的重试模式，可提示学生抽象为共用基类。
+    """
 
     delay = 1
     for attempt in range(retries + 1):
@@ -35,7 +44,10 @@ def _request_json(url: str, params: Dict[str, Any], timeout: int, retries: int =
 
 
 def _parse_lonlat(value: str) -> Tuple[float, float] | None:
-    """解析 'lon,lat' 字符串。"""
+    """解析 'lon,lat' 字符串。
+
+    [TEACH] 允许上游直接传坐标，减少重复 geocode 请求，属于“工具层的小优化”。
+    """
 
     if not value:
         return None
@@ -49,7 +61,10 @@ def _parse_lonlat(value: str) -> Tuple[float, float] | None:
 
 
 def _mock_geocode(query: str) -> Dict[str, Any]:
-    """返回固定坐标的 mock 结果。"""
+    """返回固定坐标的 mock 结果。
+
+    [TEACH] mock 统一落在上海市中心，便于课堂解释“为什么结果看起来像上海”。
+    """
 
     data = {
         "lng": 121.4737,
@@ -63,7 +78,11 @@ def _mock_geocode(query: str) -> Dict[str, Any]:
 
 
 def geo_geocode(args: Dict[str, Any]) -> Dict[str, Any]:
-    """调用高德地理编码，将地址转换为坐标。"""
+    """调用高德地理编码，将地址转换为坐标。
+
+    [TEACH] 该工具既可被 Planner 直接调用，也被 `_ensure_coords` 间接使用，提醒学员注意
+    工具之间的复用（geocode 为 route.plan 服务）。
+    """
 
     settings = get_settings()
     if not settings.amap_key:
@@ -98,7 +117,10 @@ def geo_geocode(args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _ensure_coords(value: str, settings) -> Tuple[float, float]:
-    """若入参不是 lon,lat 则调用地理编码。"""
+    """若入参不是 lon,lat 则调用地理编码。
+
+    [TEACH] 兼容“自然语言地点”和“经纬度”两种输入，强调工具需要容错能力。
+    """
 
     coords = _parse_lonlat(value)
     if coords:
@@ -108,7 +130,10 @@ def _ensure_coords(value: str, settings) -> Tuple[float, float]:
 
 
 def _mock_route(mode: str) -> Dict[str, Any]:
-    """路线降级数据。"""
+    """路线降级数据。
+
+    [TEACH] 预置 drive/walk/transit 的典型时长，课堂可讨论如何根据城市动态调整。
+    """
 
     defaults = {
         "drive": (18.0, 12.0),
@@ -127,6 +152,8 @@ def _mock_route(mode: str) -> Dict[str, Any]:
 
 
 def _extract_steps(path: Dict[str, Any]) -> list[str]:
+    """[TEACH] 抽取高德 steps instruction，若缺失则提示在客户端查看。"""
+
     steps = []
     for step in path.get("steps", []):
         instruction = step.get("instruction")
@@ -136,7 +163,10 @@ def _extract_steps(path: Dict[str, Any]) -> list[str]:
 
 
 def route_plan(args: Dict[str, Any]) -> Dict[str, Any]:
-    """驾车/步行/公交路线规划。"""
+    """驾车/步行/公交路线规划。
+
+    [TEACH] `mode` 控制不同 API 地址；公交模式需 city/adcode，可借此讲“运营商限制”。
+    """
 
     settings = get_settings()
     if not settings.amap_key:

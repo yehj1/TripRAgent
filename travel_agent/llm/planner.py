@@ -1,4 +1,22 @@
-"""Planner：协调整个 RAG + 工具循环。"""
+"""Planner：协调整个 RAG + 工具循环。
+
+[TEACH] 该模块可作为课堂“行程智能体”范例：
+- 输入：用户偏好 dict、RAG 检索器、工具注册表；
+- 流程：RAG→LLM→工具→LLM→批注→JSON 输出；
+- 输出：结构化 `plan`，内含天级 slots、预算、tips、citations，方便前端/执行器消费。
+
+[TEACH] 建议的 Plan JSON 结构（供教学参考，不改代码）：
+{
+  "plan":[
+    {"step":1,"action":"rag_search","params":{"query":"<city month interests>"}},
+    {"step":2,"action":"planner_chat","params":{"model":"doubao"}},
+    {"step":3,"action":"tool_call","params":{"name":"weather.get_forecast"}},
+    {"step":4,"action":"enrich_and_format"}
+  ],
+  "retry":{"max_attempts":3,"backoff":"exponential"},
+  "timeout_sec":20
+}
+"""
 from __future__ import annotations
 
 import json
@@ -16,6 +34,8 @@ TOOL_PATTERN = re.compile(r"__TOOL_CALL__\s*(.*?)\s*__END_TOOL_CALL__", re.S)
 
 
 def _load_prompt(name: str) -> str:
+    """[TEACH] 从 prompts 目录加载系统提示词，保持 Planner/前端对齐。"""
+
     return (PROMPTS_DIR / name).read_text(encoding="utf-8")
 
 
@@ -23,6 +43,8 @@ PLANNER_SYSTEM = _load_prompt("planner_system.txt")
 
 
 def _build_context_snippets(snippets: List[dict]) -> str:
+    """[TEACH] 将 RAG 片段压缩成多行文本，控制 token，方便 LLM 消化。"""
+
     lines = []
     for item in snippets:
         text = item["text"]
@@ -33,6 +55,8 @@ def _build_context_snippets(snippets: List[dict]) -> str:
 
 
 def _extract_tool_call(content: str) -> dict | None:
+    """[TEACH] 从 LLM 回复中提取 `__TOOL_CALL__` 包裹的 JSON 指令。"""
+
     match = TOOL_PATTERN.search(content or "")
     if not match:
         return None
@@ -49,13 +73,18 @@ def _enrich_with_weather_and_routes(
     tools: ToolRegistry,
     tool_logs: List[dict],
 ) -> Dict[str, Any]:
-    """根据工具结果补充天气与交通信息。"""
+    """根据工具结果补充天气与交通信息。
+
+    [TEACH] Planner 主循环结束后仍需“二次补全”：若 LLM 遗漏天气/酒店/餐饮，这里通过
+    registry 直接调用工具，形成 deterministic enrichment pipeline，可作为“LLM+规则”协同案例。
+    """
 
     available = set(tools.list_tools())
     weather_enabled = "weather.get_forecast" in available
     route_enabled = "route.plan" in available
     hotel_enabled = "poi.search_hotels" in available
     food_enabled = "poi.search_restaurants" in available
+    # [TEACH] 可在教学中强调“工具可拔插”：tool_registry 控制哪些增强逻辑启用。
     if not (weather_enabled or route_enabled or hotel_enabled or food_enabled):
         return plan
 
@@ -155,12 +184,20 @@ def plan_itinerary(
     tools: ToolRegistry,
     model: str | None = None,
 ) -> Dict[str, Any]:
-    """调用 Planner LLM，必要时循环工具请求，最终返回 JSON 方案。"""
+    """调用 Planner LLM，必要时循环工具请求，最终返回 JSON 方案。
+
+    [TEACH] 核心教学流程：
+    1. `retriever.search` 基于 city/month/interests 建 query；
+    2. LLM 多轮对话，每当输出 `__TOOL_CALL__` 就转而执行真实工具；
+    3. 末尾再发 system 指令“只输出 JSON”，防止自然语言污染；
+    4. `_enrich_with_weather_and_routes` 补齐 deterministic 信息，然后返回给 API。
+    """
 
     settings = get_settings()
     query_parts = [preferences.get("city", ""), preferences.get("month", ""), " ".join(preferences.get("interests", []))]
     query = " ".join(filter(None, query_parts)) or "旅行攻略"
     contexts = retriever.search(query, top_k=6)
+    # [TEACH] top_k 取 6：平衡 token 与多样性，可在实验课让学生调参观察 LLM 质量变化。
     context_text = _build_context_snippets(contexts)
 
     user_payload = {
@@ -195,6 +232,7 @@ def plan_itinerary(
             result = tools.invoke(tool_name, args)
         except Exception as exc:
             result = {"error": str(exc)}
+        # [TEACH] 记录 tool_logs 以便前端展示“Agent 决策轨迹”，强化可观测性。
         tool_logs.append({"tool": tool_name, "args": args, "result": result})
         tool_message = {
             "role": "user",

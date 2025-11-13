@@ -1,4 +1,10 @@
-"""基于 PostgreSQL + pgvector 的检索器实现。"""
+"""基于 PostgreSQL + pgvector 的检索器实现。
+
+[TEACH] RAG 在该系统里扮演“事实记忆库”：
+- 索引阶段由 `rag/index_builder.py` 将攻略/百科写入 `travel_embeddings`；
+- 检索阶段调用本类，根据 city/month/interests 生成查询 embedding；
+- 输出 rank/score/text/source，直接拼进 Planner prompt。
+"""
 from __future__ import annotations
 
 import logging
@@ -14,7 +20,13 @@ logger = logging.getLogger(__name__)
 
 
 class RagRetriever:
-    """封装检索逻辑，负责编码查询并执行 pgvector 相似度查询。"""
+    """封装检索逻辑，负责编码查询并执行 pgvector 相似度查询。
+
+    [TEACH] 设计重点：
+    - SentenceTransformer 只加载一次，避免重复 IO；
+    - psycopg2 长连接配合 request-scope 生命周期；
+    - `_ensure_ready` 在课堂中可演示“启动即健康检查”，指导学生写自诊断。
+    """
 
     def __init__(self, model_name: str | None = None) -> None:
         settings = get_settings()
@@ -25,7 +37,10 @@ class RagRetriever:
         self._ensure_ready()
 
     def _ensure_ready(self) -> None:
-        """启动时检查 pgvector、表结构是否可用。"""
+        """启动时检查 pgvector、表结构是否可用。
+
+        [TEACH] 这里既验证扩展，也验证目标表，等同于“自旋锁式”可用性探测。
+        """
 
         with self.conn.cursor() as cur:
             cur.execute("SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname='vector');")
@@ -36,7 +51,11 @@ class RagRetriever:
                 raise RuntimeError("travel_embeddings 表不存在，请先运行 travel_agent/db/init.sql 并构建索引。")
 
     def _encode(self, text: str) -> str:
-        """编码并归一化查询文本。"""
+        """编码并归一化查询文本。
+
+        [TEACH] 通过 L2 归一化构造 unit vector，使 pgvector `<#>`（cosine distance）结果稳定，
+        也是教学中常提的“embedding 需标准化”。
+        """
 
         vec = self.model.encode([text], convert_to_numpy=True)[0]
         norm = np.linalg.norm(vec)
@@ -47,7 +66,11 @@ class RagRetriever:
         return literal
 
     def search(self, query: str, top_k: int = 6) -> List[dict]:
-        """执行 cosine 检索并返回得分结果。"""
+        """执行 cosine 检索并返回得分结果。
+
+        [TEACH] SQL 中 `embedding <#> %s::vector` 是 pgvector cosine 距离表达式；
+        通过 `1 - distance` 得到相似度分，方便 LLM prompt 解释“rank+score”。
+        """
 
         query_vec = self._encode(query)
         sql = (
@@ -69,6 +92,7 @@ class RagRetriever:
                     "source": city or "unknown",
                 }
             )
+        # [TEACH] 结果包含 rank/score/source，可在教学中引导 LLM 输出 citations 列表。
         logger.debug("RAG 检索 query=%s 返回 %d 条", query, len(results))
         return results
 

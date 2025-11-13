@@ -1,4 +1,10 @@
-"""火山引擎 Ark SDK 客户端封装，带 mock 降级。"""
+"""火山引擎 Ark SDK 客户端封装，带 mock 降级。
+
+[TEACH] LLM 被用作 Planner/Critic 的大脑，本模块示范：
+1. 如何以 OpenAI 兼容 SDK 对接第三方算力；
+2. response_format=json 的强约束如何通过 retry + system prompt 兜底；
+3. 在教学中可用 mock plan 演示“离线无 Key 也能跑全链路”。
+"""
 from __future__ import annotations
 
 import json
@@ -25,6 +31,8 @@ else:  # pragma: no cover - 运行时无需
 
 @lru_cache
 def _get_client() -> ArkType:
+    """[TEACH] 复用 SDK 客户端，避免每次 Planner 调用都新建 TLS 连接。"""
+
     settings = get_settings()
     if not settings.volcengine_api_key:
         raise RuntimeError("缺少 VOLCENGINE_API_KEY")
@@ -34,6 +42,8 @@ def _get_client() -> ArkType:
 
 
 def _mock_plan(response_format: Literal["text", "json"]) -> str | Dict:
+    """[TEACH] 保底策略：无 Key 或请求失败时返回教学示例 plan。"""
+
     plan = {
         "days": [
             {
@@ -66,7 +76,13 @@ def chat(
     response_format: Literal["text", "json"] = "text",
     _json_retry: bool = False,
 ) -> str | Dict:
-    """统一的对话接口，自动重试并支持 JSON 输出。"""
+    """统一的对话接口，自动重试并支持 JSON 输出。
+
+    [TEACH] 关键教学点：
+    - messages 由 Planner/ Critic 传入，保持与 OpenAI Chat API 兼容；
+    - temperature 默认低以鼓励 deterministic JSON，可在课堂调高观察多样性；
+    - response_format=json 时主动声明 `{"type": "json_object"}`，引导学员遵循官方协议。
+    """
 
     settings = get_settings()
     if not settings.volcengine_api_key:
@@ -79,6 +95,7 @@ def chat(
     }
     if response_format == "json":
         payload["response_format"] = {"type": "json_object"}
+        # [TEACH] 该字段是 OpenAI 兼容协议的新特性，可说明“模型需要被显式约束”。
 
     for attempt in range(3):
         try:
@@ -92,6 +109,7 @@ def chat(
                     if _json_retry:
                         raise
                     logger.warning("LLM 未返回合法 JSON，追加提示后重试一次")
+                    # [TEACH] 失败场景：模型前置“如下为 JSON”；通过追加 system prompt 再试一次。
                     extra_messages = list(messages) + [
                         {
                             "role": "system",
@@ -107,6 +125,7 @@ def chat(
                     )
             return content
         except Exception as exc:  # pragma: no cover - 网络
+            # [TEACH] 网络/限流异常统一指数退避，可提示学生结合熔断器/Tracing 进一步增强。
             logger.warning("LLM 请求失败，尝试重试(%d/2)：%s", attempt + 1, exc)
             time.sleep(1 + attempt)
     logger.error("LLM 请求多次失败，使用 mock")

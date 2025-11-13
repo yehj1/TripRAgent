@@ -1,4 +1,11 @@
-"""基于高德地点搜索的酒店/餐饮工具，带 mock 降级。"""
+"""基于高德地点搜索的酒店/餐饮工具，带 mock 降级。
+
+[TEACH] 该模块是 MCP 工具示例：Planner/后处理会通过 tool_registry 调用
+`poi.search_hotels`/`poi.search_restaurants`，补全住宿和餐饮候选，教学时可强调：
+- 外部 API = 高德，`_request_json` 内置指数退避；
+- `_format_poi` 统一输出 schema，方便前端展示人均价格；
+- `_mock_poi` 使无 Key 也能跑通流程。
+"""
 from __future__ import annotations
 
 import json
@@ -20,7 +27,10 @@ _PRICE_PATTERN = re.compile(r"(\d+(?:\.\d+)?)")
 
 
 def _request_json(url: str, params: Dict[str, Any], timeout: int, retries: int = 1) -> Dict[str, Any]:
-    """通用 GET 请求，含简单重试。"""
+    """通用 GET 请求，含简单重试。
+
+    [TEACH] requests.get + 指数退避，演示“工具层自己做熔断/限流处理，避免污染 LLM 逻辑”。
+    """
 
     delay = 1
     for attempt in range(retries + 1):
@@ -41,7 +51,11 @@ def _request_json(url: str, params: Dict[str, Any], timeout: int, retries: int =
 
 
 def _normalize_price(value: Any) -> float | str | None:
-    """将高德返回的人均消费字段转换为 float，若无法解析则返回原字符串。"""
+    """将高德返回的人均消费字段转换为 float，若无法解析则返回原字符串。
+
+    [TEACH] 高德 `biz_ext.cost` 可能返回字符串（含符号/单位），因此这里兼容 float/str，
+    教学点：工具应输出“约束 schema”，前端才能稳定展示。
+    """
 
     if value is None:
         return None
@@ -65,7 +79,10 @@ def _normalize_price(value: Any) -> float | str | None:
 
 
 def _extract_avg_price(poi: Dict[str, Any]) -> float | str | None:
-    """尝试从 biz_ext 或顶层 price 字段解析人均消费。"""
+    """尝试从 biz_ext 或顶层 price 字段解析人均消费。
+
+    [TEACH] biz_ext 可能是字符串 JSON，需手动 `json.loads`；示范如何和第三方 API 打交道。
+    """
 
     raw_biz_ext = poi.get("biz_ext")
     biz_ext = raw_biz_ext
@@ -104,6 +121,7 @@ def _format_poi(poi: Dict[str, Any]) -> Dict[str, Any]:
         "source": "amap",
         "avg_price": _extract_avg_price(poi),
     }
+    # [TEACH] 输出 schema 在工具/前端之间形成契约，教学中可让学员扩展更多字段（如评分）。
 
 
 def _search_poi(city: str, keyword: str | None, types: str, limit: int) -> List[Dict[str, Any]]:
@@ -183,7 +201,13 @@ def _mock_poi(city: str, category: str, limit: int) -> List[Dict[str, Any]]:
 
 
 def poi_search_hotels(args: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """查询城市酒店列表。"""
+    """查询城市酒店列表。
+
+    [TEACH] MCP 工具的典型签名：
+    - 入参 `args` 来自 LLM/auto-enrich；
+    - 抛出 ToolError 由调用方捕获；
+    - 结果列表用于渲染/进一步推理。
+    """
 
     city = args.get("city")
     if not city:
@@ -198,7 +222,10 @@ def poi_search_hotels(args: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def poi_search_food(args: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """查询城市餐饮推荐。"""
+    """查询城市餐饮推荐。
+
+    [TEACH] `keyword`/`cuisine` 优先级演示“LLM 可提出意图，人类策略可再兜底”。
+    """
 
     city = args.get("city")
     if not city:

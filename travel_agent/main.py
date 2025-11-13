@@ -1,4 +1,8 @@
-"""CLI 入口，提供行程规划命令。"""
+"""CLI 入口，提供行程规划命令。
+
+[TEACH] 该脚本展示“Agent 服务既可 Web 化也可 CLI 化”：同一 `plan_itinerary`
+流水线在这里以命令行形式复用，方便教学/调试/离线演示。
+"""
 from __future__ import annotations
 
 import json
@@ -20,7 +24,10 @@ logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
 
 
 def render_markdown(plan_json: dict) -> str:
-    """将 JSON 行程转为 Markdown 方便阅读。"""
+    """将 JSON 行程转为 Markdown 方便阅读。
+
+    [TEACH] Markdown 渲染非系统核心逻辑，但可用于讲解“结构化 plan 如何转成多种视图”。
+    """
 
     lines: List[str] = ["# 行程规划\n"]
     for day in plan_json.get("days", []):
@@ -49,7 +56,11 @@ def plan(
     pace: str = typer.Option("relaxed", help="节奏"),
     interests: List[str] = typer.Argument([], help="兴趣列表"),
 ) -> None:
-    """命令行行程规划。"""
+    """命令行行程规划。
+
+    [TEACH] CLI 执行的步骤与 FastAPI 一致：构造 preferences → RagRetriever → Planner → Critic。
+    在教学中可演示如何将 `preferences` 参数换成 YAML/JSON，以展示可编排性。
+    """
 
     preferences = {
         "city": city,
